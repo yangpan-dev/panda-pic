@@ -92,20 +92,25 @@ enum CropGeometry {
     }
 }
 
+struct LoadedPhoto {
+    let image: CGImage
+    let animation: GIFAnimation?
+}
+
 enum ImageEngine {
     static let context = CIContext(options: [.cacheIntermediates: false])
-    static func load(_ url: URL) throws -> CGImage {
+    static func load(_ url: URL) throws -> LoadedPhoto {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw ImageError.unreadable }
-        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        if let props,
            let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
            Double(w) * Double(h) > 100_000_000 { throw ImageError.tooLarge }
         guard let raw = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { throw ImageError.unreadable }
-        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let orientation = props?[kCGImagePropertyOrientation] as? Int32 ?? 1
-        if orientation == 1 { return raw }
-        let image = CIImage(cgImage: raw).oriented(forExifOrientation: orientation)
-        guard let corrected = context.createCGImage(image, from: image.extent) else { throw ImageError.unreadable }
-        return corrected
+        if orientation == 1 { return LoadedPhoto(image: raw, animation: GIFAnimation(source: source, firstImage: raw)) }
+        let oriented = CIImage(cgImage: raw).oriented(forExifOrientation: orientation)
+        guard let corrected = context.createCGImage(oriented, from: oriented.extent) else { throw ImageError.unreadable }
+        return LoadedPhoto(image: corrected, animation: nil)
     }
 
     static func transform(_ image: CGImage, orientation: CGImagePropertyOrientation) -> CGImage? {

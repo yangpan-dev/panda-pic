@@ -226,6 +226,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc func helpAction() { model.showHelp = true }
     @objc func samples() { model.loadSamples() }
     @objc func about() {
-        NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "熊猫图库", .applicationVersion: "1.1.1", .version: "3", .credits: NSAttributedString(string: "SwiftUI · AppKit · Core Image\n\n示例摄影：Unsplash\n完整来源见 Resources/PhotoCredits.md")])
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "熊猫图库", .applicationVersion: "1.2.0", .version: "4", .credits: NSAttributedString(string: "SwiftUI · AppKit · Core Image\n\n示例摄影：Unsplash\n完整来源见 Resources/PhotoCredits.md")])
     }
 }

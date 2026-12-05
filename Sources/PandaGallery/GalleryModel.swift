@@ -10,6 +10,7 @@ final class GalleryModel: ObservableObject {
     @Published var selected: PhotoItem?
     @Published var displayedImage: NSImage?
     @Published var originalImage: CGImage?
+    @Published private var gifAnimation: GIFAnimation?
     @Published var mode: ViewMode = .grid
     @Published var section = "all"
     @Published var query = ""
@@ -132,6 +133,12 @@ final class GalleryModel: ObservableObject {
         if isComparing, let originalImage { return NSImage(cgImage: originalImage, size: NSSize(width: originalImage.width, height: originalImage.height)) }
         return displayedImage
     }
+    var viewerAnimation: GIFAnimation? {
+        guard let gifAnimation, mode == .viewer, !isLoading, !isRendering, !isComparing,
+              !(showInspector && tool != .info), let edit, let originalImage,
+              edit.matches(EditState(base: originalImage)) else { return nil }
+        return gifAnimation
+    }
 
     func start() {
         if let arg = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") }), FileManager.default.fileExists(atPath: arg) {
@@ -180,18 +187,18 @@ final class GalleryModel: ObservableObject {
         let demo = isDemo
         openTask = Task {
             do {
-                let result = try await Task.detached(priority: .userInitiated) { () -> ([PhotoItem], CGImage, Bool) in
-                    let cg = try ImageEngine.load(url)
+                let result = try await Task.detached(priority: .userInitiated) { () -> ([PhotoItem], LoadedPhoto, Bool) in
+                    let loaded = try ImageEngine.load(url)
                     let siblings = try? GalleryFiles.siblings(of: url)
                     var urls = siblings ?? [url]
                     if !urls.contains(where: { $0.standardizedFileURL == url.standardizedFileURL }) { urls.append(url) }
-                    return (urls.map(PhotoItem.init), cg, siblings == nil)
+                    return (urls.map(PhotoItem.init), loaded, siblings == nil)
                 }.value
                 guard request == generation, !Task.isCancelled else { return }
                 photos = result.0
                 for item in photos { index[item.id] = item }
                 let photo = index[url.standardizedFileURL.path] ?? PhotoItem(url: url)
-                acceptLoaded(photo, image: result.1)
+                acceptLoaded(photo, loaded: result.1)
                 isLoading = false
                 if !demo { remember(photo) }
                 if result.2 { notify("目录访问受限，当前仅显示已打开的图片。请检查系统的文件访问权限。") }
@@ -217,27 +224,29 @@ final class GalleryModel: ObservableObject {
         if showViewer { mode = .viewer }
         openTask = Task {
             do {
-                let image = try await Task.detached(priority: .userInitiated) { try ImageEngine.load(photo.url) }.value
+                let loaded = try await Task.detached(priority: .userInitiated) { try ImageEngine.load(photo.url) }.value
                 guard request == generation, !Task.isCancelled else { return }
-                acceptLoaded(photo, image: image)
+                acceptLoaded(photo, loaded: loaded)
                 isLoading = false
                 if !isDemo { remember(photo) }
             } catch {
                 guard request == generation else { return }
                 isLoading = false
-                displayedImage = nil; originalImage = nil; edit = nil; history = []; syncHistory()
+                displayedImage = nil; originalImage = nil; gifAnimation = nil; edit = nil; history = []; syncHistory()
                 hasUnsavedEdits = false
                 showError(error.localizedDescription)
             }
         }
     }
 
-    private func acceptLoaded(_ photo: PhotoItem, image: CGImage) {
+    private func acceptLoaded(_ photo: PhotoItem, loaded: LoadedPhoto) {
         renderGeneration += 1
+        let image = loaded.image
         let demoPath = Self.resourceURL.appendingPathComponent("Samples").standardizedFileURL.resolvingSymlinksInPath().path
         isDemo = photo.url.path.hasPrefix(demoPath + "/")
         selected = photo
         originalImage = image
+        gifAnimation = loaded.animation
         edit = EditState(base: image)
         renderedCGImage = image
         displayedImage = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
@@ -481,7 +490,7 @@ final class GalleryModel: ObservableObject {
                 self.hasUnsavedEdits = false
                 let remaining = previous.filter { $0.id != selected.id }
                 if !remaining.isEmpty { self.loadSelection(remaining[min(idx, remaining.count - 1)], showViewer: self.mode == .viewer) }
-                else { self.selected = nil; self.displayedImage = nil; self.originalImage = nil; self.edit = nil; self.mode = .grid }
+                else { self.selected = nil; self.displayedImage = nil; self.originalImage = nil; self.gifAnimation = nil; self.edit = nil; self.mode = .grid }
                 self.notify("图片已移至废纸篓")
             } catch { self.showError(error.localizedDescription) }
         }

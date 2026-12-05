@@ -13,12 +13,16 @@ struct ImageCanvas: NSViewRepresentable {
     }
     func updateNSView(_ view: PhotoCanvasView, context: Context) {
         view.image = model.effectiveImage
+        view.updateAnimation(model.viewerAnimation)
         view.scale = model.zoomScale
         view.pan = model.panOffset
         view.crop = model.showInspector && model.tool == .crop && !model.isComparing ? model.cropRect : nil
         view.aspect = model.cropAspect
         view.needsLayout = true
         view.needsDisplay = true
+    }
+    static func dismantleNSView(_ view: PhotoCanvasView, coordinator: ()) {
+        view.updateAnimation(nil)
     }
 }
 
@@ -32,6 +36,9 @@ final class PhotoCanvasView: NSView {
     var onZoom: ((CGFloat?) -> Void)?
     var onPan: ((CGSize) -> Void)?
     var onFitScale: ((CGFloat) -> Void)?
+    private var animation: GIFAnimation?
+    private var animationFrame: NSImage?
+    private var animationTask: Task<Void, Never>?
     private var previousFitScale: CGFloat = 0
     private var startPoint = CGPoint.zero
     private var initialPan = CGSize.zero
@@ -39,6 +46,39 @@ final class PhotoCanvasView: NSView {
     private var dragHandle: String?
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+
+    func updateAnimation(_ animation: GIFAnimation?) {
+        guard self.animation !== animation else { return }
+        animationTask?.cancel()
+        animationTask = nil
+        self.animation = animation
+        animationFrame = nil
+        needsDisplay = true
+        guard let animation else { return }
+
+        animationTask = Task { [weak self] in
+            let clock = ContinuousClock()
+            var deadline = clock.now + .seconds(animation.firstFrame.duration)
+            var index = 1
+            var completedPlays = 0
+
+            while !Task.isCancelled {
+                guard let frame = await animation.frame(at: index) else { return }
+                do { try await clock.sleep(until: deadline) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                self.animationFrame = NSImage(cgImage: frame.image, size: NSSize(width: frame.image.width, height: frame.image.height))
+                self.needsDisplay = true
+                deadline = clock.now + .seconds(frame.duration)
+
+                index += 1
+                if index == animation.frameCount {
+                    completedPlays += 1
+                    if completedPlays == animation.playCount { return }
+                    index = 0
+                }
+            }
+        }
+    }
 
     override func layout() {
         super.layout()
@@ -66,7 +106,7 @@ final class PhotoCanvasView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         Palette.canvas.setFill(); bounds.fill()
-        guard let image else { return }
+        guard let image = animationFrame ?? image else { return }
         let rect = imageRect
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: rect).addClip()

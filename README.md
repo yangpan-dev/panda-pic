@@ -76,9 +76,10 @@ bash scripts/build-app.sh release universal
 - 撤销 / 重做、恢复原图、按住对比、未导出编辑的离开确认。
 - PNG / JPEG / TIFF / HEIC 导出（按当前系统编码能力显示），可调 JPEG / HEIC 质量，保存副本且避免覆盖当前原图，原子写入保证导出失败不破坏已有文件。
 - Finder 定位，确认后移至 macOS 废纸篓。
-- JPEG、PNG、HEIC、TIFF、BMP、WebP、GIF 首帧及系统支持的 RAW 等图片；读取 EXIF 方向，避免手机照片方向错误。具体解码格式取决于当前 macOS 的 ImageIO 能力。
+- JPEG、PNG、HEIC、TIFF、BMP、WebP、GIF 及系统支持的 RAW 等图片；读取 EXIF 方向，避免手机照片方向错误。具体解码格式取决于当前 macOS 的 ImageIO 能力。
+- GIF 动图在阅读视图自动播放，遵循文件的帧间隔与循环次数。缩略图、编辑和导出副本使用首帧。
 
-当前 GIF 以首帧静态显示；相册记录文件路径，外部移动或重命名后的图片需重新打开。首版会在打开文件时扫描目录，不实时监控目录变动。单张图片最大为 1 亿像素，撤销记录按图片大小限制内存占用。
+相册记录文件路径，外部移动或重命名后的图片需重新打开。应用在打开文件时扫描目录。单张图片最大为 1 亿像素，撤销记录按图片大小限制内存占用。
 
 ## 快捷键
 
@@ -105,7 +106,7 @@ bash scripts/build-app.sh release universal
 bash scripts/test.sh
 ```
 
-9 项 Swift Testing 自动测试涵盖白天模式默认值和主题偏好恢复、单文件打开后同级图片发现、自然排序、隐藏文件与非图片排除、导航首尾与循环、精确像素裁剪比例与边界、旋转裁剪导出完整流程、原图文件保护、EXIF 方向与错误文件处理。脚本会自动识别 Command Line Tools 或 Xcode 的测试框架路径；Core Image 测试需要系统图形服务可用。
+Swift Testing 自动测试涵盖 GIF 帧合成、帧间隔与循环信息、单帧 GIF、主题偏好、同目录图片发现、自然排序、导航、裁剪、旋转、导出、原图保护、EXIF 方向和损坏文件处理。脚本会自动识别 Command Line Tools 或 Xcode 的测试框架路径。Core Image 测试需要系统图形服务可用。
 
 图标 PNG 位于 `Resources/PandaGallery.png`，完整多尺寸 macOS 图标位于 `Resources/AppIcon.icns`。图标由内置 image_gen 生成；实际使用的提示词存于 `Resources/IconPrompt.txt`。示例图片来源见 `Resources/PhotoCredits.md`。
 

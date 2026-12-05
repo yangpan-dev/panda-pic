@@ -54,6 +54,47 @@ private final class ImageFixture {
         #expect(GalleryFiles.neighbor(index: 0, count: 0, offset: 1, wrap: true) == nil)
     }
 
+    @Test func animatedGIFDecodesFramesWithTimingAndLoopCount() async throws {
+        let fixture = try ImageFixture()
+        let url = fixture.directory.appendingPathComponent("animated.GIF")
+        // A 2x2 red canvas, a green patch with restore-previous disposal, then a blue patch.
+        let data = try #require(Data(base64Encoded: "R0lGODlhAgACAIEAAAAAAP8AAAD/AAAA/yH/C05FVFNDQVBFMi4wAwEBAAAh+QQEBQAAACwAAAAAAgACAAACBAzDMAUAIfkEDB4AAAAsAQAAAAEAAQAAAgJUAQAh+QQEFAAAACwAAAEAAQABAAACAlwBADs="))
+        try data.write(to: url)
+
+        let loaded = try ImageEngine.load(url)
+        let animation = try #require(loaded.animation)
+        #expect(animation.frameCount == 3)
+        #expect(animation.playCount == 2)
+        #expect(animation.firstFrame.image === loaded.image)
+        #expect(animation.firstFrame.duration == 0.05)
+
+        let second = try #require(await animation.frame(at: 1))
+        let third = try #require(await animation.frame(at: 2))
+        #expect(second.duration == 0.3)
+        #expect(third.duration == 0.2)
+        #expect(try rgbaPixels(second.image) == [255, 0, 0, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255])
+        #expect(try rgbaPixels(third.image) == [255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 255, 0, 0, 255])
+    }
+
+    @Test func singleFrameGIFLoadsAsAStillImage() throws {
+        let fixture = try ImageFixture()
+        let url = fixture.directory.appendingPathComponent("still.gif")
+        let data = try #require(Data(base64Encoded: "R0lGODlhAgACAIEAAAAAAP8AAAD/AAAA/yH5BAQFAAAALAAAAAACAAIAAAIEDMMwBQA7"))
+        try data.write(to: url)
+
+        let loaded = try ImageEngine.load(url)
+        #expect(loaded.image.width == 2)
+        #expect(loaded.image.height == 2)
+        #expect(loaded.animation == nil)
+    }
+
+    private func rgbaPixels(_ image: CGImage) throws -> [UInt8] {
+        let context = try #require(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        return Array(UnsafeBufferPointer(start: bytes, count: image.width * image.height * 4))
+    }
+
     @Test func aspectCropFitsAndPreservesPixelRatio() {
         for aspect: CGFloat in [1, 4 / 3, 3 / 2, 16 / 9, 2 / 3] {
             let rect = CropGeometry.fittedRect(imageSize: CGSize(width: 4000, height: 3000), aspect: aspect)
@@ -93,7 +134,7 @@ private final class ImageFixture {
         let rendered = try #require(ImageEngine.render(state))
         let output = fixture.directory.appendingPathComponent("edited.png")
         try ImageEngine.export(rendered, to: output, format: .png)
-        let decoded = try ImageEngine.load(output)
+        let decoded = try ImageEngine.load(output).image
         #expect(decoded.width == 4 && decoded.height == 6)
         #expect(try Data(contentsOf: original) == sourceBytes)
         #expect(try Data(contentsOf: output) != sourceBytes)
@@ -105,13 +146,13 @@ private final class ImageFixture {
         let destination = try #require(CGImageDestinationCreateWithURL(file as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, try fixture.image(), [kCGImagePropertyOrientation: 6] as CFDictionary)
         #expect(CGImageDestinationFinalize(destination))
-        let loaded = try ImageEngine.load(file)
+        let loaded = try ImageEngine.load(file).image
         #expect(loaded.width == 8 && loaded.height == 12)
         let metadata = PhotoItem(url: file)
         #expect(metadata.width == 8 && metadata.height == 12)
         let output = fixture.directory.appendingPathComponent("corrected.png")
         try ImageEngine.export(loaded, to: output, format: .png)
-        let roundtrip = try ImageEngine.load(output)
+        let roundtrip = try ImageEngine.load(output).image
         #expect(roundtrip.width == 8 && roundtrip.height == 12)
     }
 
